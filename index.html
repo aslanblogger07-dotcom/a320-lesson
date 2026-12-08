@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Вход · A320</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#06121f;color:#F4F8FF;font-family:-apple-system,system-ui,Arial,sans-serif}
+form{width:min(92vw,380px);padding:28px;border:1px solid rgba(79,195,247,.45);border-radius:10px;background:rgba(9,26,50,.85)}
+h1{margin:0 0 6px;font-size:24px}p{margin:0 0 18px;color:#9fb6cc;font-size:15px}
+input{box-sizing:border-box;width:100%;padding:14px;font-size:18px;border-radius:8px;border:1px solid #4FC3F7;background:#0b1d33;color:#fff}
+button{margin-top:14px;width:100%;padding:14px;font-size:18px;font-weight:700;border:0;border-radius:8px;background:#4FC3F7;color:#06121f}
+button:disabled{opacity:.6}#msg{min-height:1.3em;margin:12px 0 0;color:#FF6A2B}
+</style>
+</head>
+<body>
+<form id="f" autocomplete="off">
+  <h1>Аэродинамика A320</h1>
+  <p>Введите пароль · Құпиясөзді енгізіңіз</p>
+  <input id="p" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autofocus placeholder="пароль" aria-label="Пароль">
+  <button id="b" type="submit">Войти · Кіру</button>
+  <p id="msg" role="status"></p>
+</form>
+<script>
+{
+  const SALT = '94iyw59Kw2AG9G1RxSwUng==', ITER = 310000, CHECK = 'ulQ9JsNwo+nksorTwSczBJg/plqhfoy0KhPC/JjPTajUQls=';
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const msg = t => { document.getElementById('msg').textContent = t; };
+  const ok = async raw => {
+    try {
+      const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']), c = b64(CHECK);
+      return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: c.subarray(0, 12) }, k, c.subarray(12))) === 'a320-ok';
+    } catch { return false; }
+  };
+  const enter = async () => {
+    await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    navigator.serviceWorker.controller?.postMessage('reset');
+    location.replace('app.html' + (location.hash === '#reset' ? '' : location.hash));
+  };
+  if (!('serviceWorker' in navigator) || !window.crypto?.subtle) msg('Этот браузер не поддерживается. Откройте в Safari или Chrome.');
+  else (async () => {
+    const r = await (await caches.open('a320-key')).match('key');
+    if (r && await ok(await r.arrayBuffer())) return enter();
+    if (r) await (await caches.open('a320-key')).delete('key');
+  })();
+  document.getElementById('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    const b = document.getElementById('b'); b.disabled = true; msg('Проверяю…');
+    try {
+      const pw = document.getElementById('p').value.trim().toLowerCase();
+      const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+      const raw = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(SALT), iterations: ITER }, base, 256));
+      if (!await ok(raw)) { msg('Неверный пароль · Қате құпиясөз'); b.disabled = false; return; }
+      await (await caches.open('a320-key')).put('key', new Response(raw));
+      msg('Загрузка…'); await enter();
+    } catch (err) { msg('Ошибка: ' + err.message); b.disabled = false; }
+  });
+}
+</script>
+</body>
+</html>
